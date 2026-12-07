@@ -60,8 +60,8 @@ class EvolutionStrategiesTrainer:
         save_best_models=True,# If True, save a checkpoint whenever a new best eval score is achieved, final model is always saved to disk upon training completion
         experiment_name=None, # Human-readable run name used in W&B and checkpoint paths; auto-generated if None
         wandb_project=None,   # W&B project to log to; only used when logging="wandb"
-        reward_function_timeout=60  # Seconds before a reward function call is killed and assigned 0.0
-
+        reward_function_timeout=60,  # Seconds before a reward function call is killed and assigned 0.0
+        restore="inplace",    # Center restoration: "inplace" (subtract sigma*eps), "gpu" or "cpu" (copy back)
     ):
         # GPU init
         os.environ["CUDA_VISIBLE_DEVICES"] = use_gpus
@@ -93,6 +93,9 @@ class EvolutionStrategiesTrainer:
         self.global_seed = global_seed
         self.output_directory = output_directory
         self.save_best_models = save_best_models
+        if restore not in ("inplace", "gpu", "cpu"):
+            raise ValueError(f"restore must be inplace, gpu or cpu, got {restore!r}")
+        self.restore = restore
 
         self.train_dataloader = train_dataloader
         self.eval_dataloader_dict = eval_dataloader_dict
@@ -326,6 +329,10 @@ class EvolutionStrategiesTrainer:
 
     def train_step(self, iteration, seeds, input_text, target_text):
 
+        # gpu/cpu restore: save the current centre weights; each member is restored by copying them back
+        if self.restore != "inplace":
+            ray.get([e.collective_rpc.remote("save_restore_copy", args=(self.restore,)) for e in self.engines])
+
         sampling_params = SamplingParams(
             n=self.n_samples,
             # sampling seed tied to iteration
@@ -484,10 +491,16 @@ class EvolutionStrategiesTrainer:
             # 3) Collect outputs in the same order
             outputs_per_engine = ray.get(handles)
             # 4) Restore weights
-            ray.get([
-                self.engines[eng_idx].collective_rpc.remote("restore_self_weights", args=(int(seed), self.sigma))
-                for eng_idx, seed in enumerate(engine_batch)
-            ])
+            if self.restore == "inplace":
+                ray.get([
+                    self.engines[eng_idx].collective_rpc.remote("restore_self_weights", args=(int(seed), self.sigma))
+                    for eng_idx, seed in enumerate(engine_batch)
+                ])
+            else:
+                ray.get([
+                    self.engines[eng_idx].collective_rpc.remote("restore_self_weights_from_copy")
+                    for eng_idx, _ in enumerate(engine_batch)
+                ])
             # 5) Score and record
             for eng_idx, seed in enumerate(engine_batch):
                 metrics = self._postprocess_outputs(outputs_per_engine[eng_idx], target_batch)

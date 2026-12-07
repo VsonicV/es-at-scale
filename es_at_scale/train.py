@@ -80,6 +80,9 @@ def main():
     parser.add_argument("--experiment-name", type=str, default=None,
                         help="Experiment name for logging and checkpoints. Auto-generated from hyperparams if not set.")
     parser.add_argument("--wandb-project", type=str, default="es-finetuning")
+    parser.add_argument("--restore", type=str, default="inplace", choices=["inplace", "gpu", "cpu"],
+                        help="How perturbation is undone: inplace subtracts sigma*eps again; gpu/cpu copy "
+                             "back exact weights from GPU/CPU memory.")
 
     args = parser.parse_args()
     print(args)
@@ -164,9 +167,8 @@ def main():
         wandb_project=args.wandb_project,
         save_best_models=args.save_best_models,
         reward_function_timeout=args.reward_function_timeout,
-        output_directory=args.output_directory
-        
-
+        output_directory=args.output_directory,
+        restore=args.restore,
     )
 
     trainer.fit()

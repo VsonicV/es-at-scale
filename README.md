@@ -188,6 +188,7 @@ python es_at_scale/train.py \
 | `--save-best-models` | `False` | Save a checkpoint each time eval score improves |
 | `--experiment-name` | auto-generated | Name for this run (used in wandb and checkpoint paths) |
 | `--wandb-project` | `es-finetuning` | Wandb project name |
+| `--restore` | `inplace` | How each perturbed member is undone: `inplace` subtracts `sigma * noise` again (bf16 leaves rounding drift); `gpu` / `cpu` plays back the exact weights from GPU / pinned CPU memory. `gpu` needs one extra copy of the weights per GPU; `cpu` needs none but copies over PCIe |
 
 ### `--batch-size` vs. `--mini-batch-size`
 
