@@ -58,6 +58,31 @@ class WorkerExtension:
         torch.cuda.empty_cache()
         return True
 
+    def save_restore_copy(self, device):
+        """Copy weights into a buffer on "gpu" or "cpu"."""
+        if getattr(self, "restore_copy", None) is None:
+            if device == "gpu":
+                self.restore_copy = {name: torch.empty_like(p) for name, p in self.model_runner.model.named_parameters()}
+            elif device == "cpu":
+                pin = torch.cuda.is_available()
+                self.restore_copy = {name: torch.empty(p.shape, dtype=p.dtype, pin_memory=pin)
+                                     for name, p in self.model_runner.model.named_parameters()}
+            else:
+                raise ValueError(f"device must be gpu or cpu, got: {device!r}")
+        for name, p in self.model_runner.model.named_parameters():
+            self.restore_copy[name].copy_(p.data, non_blocking=True)
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        return True
+
+    def restore_self_weights_from_copy(self):
+        """Restore weights saved by save_restore_copy (exact)."""
+        for name, p in self.model_runner.model.named_parameters():
+            p.data.copy_(self.restore_copy[name], non_blocking=True)
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        return True
+
     
     def init_inter_engine_group(self, master_address: str, master_port: int,
                             engine_idx: int, num_engines: int):
