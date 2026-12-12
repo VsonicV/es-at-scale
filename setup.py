@@ -7,6 +7,7 @@ required = [
     "torch>=2.0.0",
     "transformers==5.22.2",
     "vllm==0.34.0",
+    "ray==2.60.0",
     "accelerate>=0.20.0",
     "matplotlib>=3.5.0",
     "psutil",
